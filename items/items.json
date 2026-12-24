@@ -1,5 +1,5 @@
 {
-"nextID":15806,
+"nextID":15807,
 "items":[
 [[2141,[]],5316,{"gameID":10828,"name":"Helm of Neitiznot","examine":"A gift from Neitiznot's Burgher.","images":[{"bin":1,"extension":"png","hash":"6de9802f0f471ceb","wikiSHA1":"c987583158fc13bb0d370b618f1f1fae3ea10770"}],"bankable":{"Yes":true},"stackable":false,"noteable":true,"equipmentType":{"Head":{}}}],
 [[9524,[]],2889,{"gameID":837,"name":"Crossbow","examine":"This fires crossbow bolts.","images":[{"bin":1,"extension":"png","hash":"b0a30529875d944b","wikiSHA1":"5cc300c6029364972f8013bd97c97dfe7f8ace2a"}],"bankable":{"Yes":true},"stackable":false,"noteable":true,"equipmentType":{"Weapon":{}}}],
@@ -15722,6 +15722,10 @@
 [[712009,[]],15805,{"gameID":35080,"name":"Letter from santa","examine":"A letter from Santa.","images":[{"bin":1,"extension":"png","hash":"e0b55deb0a251be9","wikiSHA1":"2104e1c27bfe02296a3ab944227fdfedfff86ca5"}],"bankable":{"No":{}},"stackable":false,"noteable":false,"equipmentType":null}]
 ],
 "retired":[
-[15582,{"MergedInto":{"item":15581}}]
+[12273,{"MergedInto":{"item":15198}}],
+[12348,{"MergedInto":{"item":15204}}],
+[14948,{"Gone":{"infobox":[666513,[]],"data":{"gameID":33644,"name":"Dummy stymphike feather","examine":"placeholder","images":[{"bin":1,"extension":"png","hash":"f276ea803eb4c47d","wikiSHA1":"e0b1746183a94890f70dcc049cac24b7705dbea6"}],"bankable":{"Yes":true},"stackable":false,"noteable":true,"equipmentType":{"Weapon":{}}}}}],
+[15582,{"MergedInto":{"item":15581}}],
+[15806,{"Gone":{"infobox":[458525,[]],"data":{"gameID":null,"name":"Not meat","examine":"Don't eat this.","images":[{"bin":1,"extension":"png","hash":"035c0bb39a5fcb40","wikiSHA1":"d7b6b3c4bfbb97840725714d0c89549d078d3593"}],"bankable":{"Yes":true},"stackable":false,"noteable":true,"equipmentType":null}}}]
 ]
 }
