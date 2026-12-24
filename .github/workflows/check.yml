@@ -1,0 +1,64 @@
+name: Check the data
+
+# Tests the app with a pull request's data. The app's build refuses items that would break saved
+# plans or show a broken icon, and its tests use the items by ID.
+#
+# The tests run third-party code (npm packages, and the build's plugins and libraries), so they get
+# only read access, and neither checkout saves its token.
+on:
+  pull_request:
+    paths:
+      - 'items/**'
+      - '.github/workflows/check.yml'
+
+permissions:
+  contents: read
+
+# A newer push to the pull request makes an older check pointless
+concurrency:
+  group: check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    # https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2604-Readme.md
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    env:
+      GAME_DATA_DIR: ${{ github.workspace }}/game-data
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        path: game-data
+        persist-credentials: false
+
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: leagueplans/leagueplans.github.io
+        path: planner
+        persist-credentials: false
+
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: planner/package.json
+
+    - name: Install npm packages
+      working-directory: planner
+      run: npm ci
+
+    - uses: coursier/cache-action@ee0650f98295f27a505e4bfd284c9bfaa913a465 # v9.0.1
+      with:
+        root: planner
+
+    - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version-file: planner/.java-version
+
+    - uses: sbt/setup-sbt@95665340d6dfc3a033181b5434050fc8f64a0fa3 # v1.6.0
+      with:
+        sbt-runner-version: 1.13.0
+
+    - name: Test the app
+      working-directory: planner
+      run: sbt ui/test

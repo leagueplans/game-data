@@ -19,7 +19,11 @@ The IDs are our own, rather than the game's or the wiki's, which both change fro
 
 ## Changing the data
 
-The data is scraped from the wiki and applied with tools in the app's repository, which check that no ID changes meaning. Avoid editing `items.json` by hand: if something's wrong, correct it on the wiki, and the next update will pick it up.
+Every Friday, [a workflow](.github/workflows/update-items.yml) scrapes the items from the wiki and opens a pull request with what changed. Merging it publishes the site with the new data. The tools it uses are in the app's repository, and check that no ID changes meaning.
+
+The workflow leaves anything that takes a person to decide, such as what became of an item that's left the wiki, and attaches it to its run as `items-to-review`. If there's nothing else to update, it opens an issue instead of a pull request. To settle what's left, unzip `items-to-review` into `tmp/dump` here, run `npm run scrapereviewer` in the app's repository, with `sbt ~scrapereviewer/fastLinkJS` alongside it, and pick this checkout. To scrape the items yourself, see [the app's README](https://github.com/leagueplans/leagueplans.github.io/blob/main/ui/README.md#item-data).
+
+Avoid editing `items.json` by hand: if something's wrong, correct it on the wiki, and the next update will pick it up.
 
 ## Attribution
 

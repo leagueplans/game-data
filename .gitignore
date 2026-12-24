@@ -1,3 +1,6 @@
 # IntelliJ
 .idea/
 *.iml
+
+# Created when updating the items with the app's tools
+/tmp

@@ -1,0 +1,41 @@
+name: Publish
+
+# Has the League Plans repository build and deploy the site whenever the data changes on main, which
+# is when an update's pull request is merged. That build always takes main's latest data.
+#
+# Starting a workflow in another repository takes more than this one's own token, so it uses the
+# organisation's leagueplans-publish GitHub App, which is installed on that repository only and can
+# do nothing but run its workflows. The job runs no third-party code but GitHub's own action. The
+# token expires within an hour, and is revoked when the job ends.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'items/**'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  publish:
+    # The secrets are for main's data only
+    if: github.ref == 'refs/heads/main'
+    # https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2604-Readme.md
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+    - name: Create a token
+      id: token
+      uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+      with:
+        app-id: ${{ secrets.PUBLISH_APP_ID }}
+        private-key: ${{ secrets.PUBLISH_APP_PRIVATE_KEY }}
+        owner: leagueplans
+        repositories: leagueplans.github.io
+        permission-actions: write
+
+    - name: Start the site's Publish workflow
+      env:
+        GH_TOKEN: ${{ steps.token.outputs.token }}
+      run: gh workflow run publish.yml --repo leagueplans/leagueplans.github.io --ref main
