@@ -76,7 +76,7 @@ jobs:
     - name: Scrape the items
       working-directory: planner
       run: >-
-        sbt "scraper/run scraper=items target-directory=$GAME_DATA_DIR/tmp
+        sbt "scraper/run scraper=items full=true target-directory=$GAME_DATA_DIR/tmp
         original-items=$GAME_DATA_DIR/items/items.json"
 
     # Fails if the scrape didn't finish, as it writes what it found last
