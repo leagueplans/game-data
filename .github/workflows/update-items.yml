@@ -190,7 +190,8 @@ jobs:
         mv "$RUNNER_TEMP/items" items
 
     # Cut short of the longest description that GitHub allows, which is 65,536 characters. The
-    # run's summary has all of it.
+    # run's summary has all of it. iconv drops a character that the cut splits, but still reports an
+    # error, which would stop the step.
     - name: Write the description
       id: description
       env:
@@ -204,7 +205,7 @@ jobs:
             printf '**Some changes need a person, and aren'"'"'t in this pull request.** After merging it, pull `main`, unzip [what'"'"'s left](%s) into `tmp/dump` in your checkout, and open the review tool.\n\n' "$LEFTOVER"
           fi
           printf -- '---\n\n'
-          { cat "$RUNNER_TEMP/reports/item-changes.md"; echo; cat "$RUNNER_TEMP/reports/scrape-report.md"; } | head -c 60000 | iconv -c -f UTF-8 -t UTF-8
+          { cat "$RUNNER_TEMP/reports/item-changes.md"; echo; cat "$RUNNER_TEMP/reports/scrape-report.md"; } | head -c 60000 | iconv -c -f UTF-8 -t UTF-8 || true
         } > "$description"
         delimiter="$(openssl rand -hex 8)"
         { echo "text<<$delimiter"; cat "$description"; echo; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
