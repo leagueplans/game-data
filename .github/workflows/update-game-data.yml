@@ -1,16 +1,19 @@
-name: Update the items
+name: Update the game data
 
-# Scrapes the items from the OSRS wiki, with the tools in the League Plans repository, and opens a
-# pull request with whatever changed and a report of it. Merging the pull request publishes the
-# site with the new items. A run that changes nothing opens no pull request.
+# Scrapes the items and shops from the OSRS wiki, with the tools in the League Plans repository, and
+# opens a pull request with whatever changed and a report of it. Merging the pull request publishes
+# the site with the new data. A run that changes nothing opens no pull request.
 #
 # The tools apply only what they can be sure of. Anything that takes a person, such as an item that
 # has left the wiki, is left as it was, listed in the report, and attached for the review tool. A
 # run that finds only such things opens an issue instead of a pull request, which a later run closes
 # once it's out of date.
 #
+# Shops refer to items, so they're scraped once the items are applied, into the same pull request.
+# If that fails, the items go ahead without them, and the report says so.
+#
 # The scrape runs third-party code (the build's plugins and libraries, and npm packages) on pages
-# from the wiki, so it gets no write access: it hands the items to a second job, which checks them
+# from the wiki, so it gets no write access: it hands the data to a second job, which checks it
 # and opens the pull request. No job saves its token where the steps after checkout can read
 # it. Actions are pinned to commits, which Dependabot updates.
 on:
@@ -23,7 +26,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: update-items
+  group: update-game-data
 
 jobs:
   scrape:
@@ -35,6 +38,8 @@ jobs:
     outputs:
       changed: ${{ steps.changes.outputs.changed }}
       leftover: ${{ steps.leftover.outputs.artifact-url }}
+      shops-leftover: ${{ steps.changes.outputs.shops-leftover }}
+      shops-failed: ${{ steps.scrape-shops.outcome == 'failure' }}
       incomplete: ${{ steps.complete.outputs.incomplete }}
     env:
       GAME_DATA_DIR: ${{ github.workspace }}/game-data
@@ -48,6 +53,17 @@ jobs:
       with:
         repository: leagueplans/leagueplans.github.io
         path: planner
+        persist-credentials: false
+
+    # Says how the game's maps are put together, which the shops' points on the map need. Only that
+    # file is fetched, and not the map's images. Without it the shops fail, and the items go ahead.
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      continue-on-error: true
+      with:
+        repository: leagueplans/map-tiles
+        path: map-tiles
+        sparse-checkout: /docs/maps.json
+        sparse-checkout-cone-mode: false
         persist-credentials: false
 
     # The app's tests import npm packages, which have to be installed for them to link
@@ -85,10 +101,33 @@ jobs:
       working-directory: planner
       run: sbt "scrapeapplierJVM/runMain com.leagueplans.scrapeapplier.items.Main $GAME_DATA_DIR"
 
+    # Has a folder of its own, as the scraper won't write over the items' report
+    - name: Scrape the shops
+      id: scrape-shops
+      continue-on-error: true
+      working-directory: planner
+      run: |
+        sbt "scraper/run scraper=shops target-directory=$RUNNER_TEMP/shops original-items=$GAME_DATA_DIR/items/items.json shop-overrides=$GAME_DATA_DIR/shops/overrides.json game-maps=$GITHUB_WORKSPACE/map-tiles/docs/maps.json"
+        mkdir -p "$GAME_DATA_DIR/tmp/dump/data"
+        mv "$RUNNER_TEMP/shops/dump/data/shops.json" "$GAME_DATA_DIR/tmp/dump/data/shops.json"
+        sbt "scrapeapplierJVM/runMain com.leagueplans.scrapeapplier.shops.Main $GAME_DATA_DIR"
+
+    # The report of a failed update can say why, so it's kept
+    - name: Leave the shops as they were
+      if: steps.scrape-shops.outcome == 'failure'
+      working-directory: game-data
+      run: |
+        rm -rf shops tmp/shops-to-review.md
+        git checkout -- shops
+        touch tmp/shop-changes.md
+        report="$(cat tmp/shop-changes.md)"
+        printf '## The shops couldn'"'"'t be updated\n\nThey were left as they were. The run says why.\n\n%s\n' "$report" > tmp/shop-changes.md
+        echo "::warning::The shops couldn't be updated, so only the items were"
+
     - name: Summarise the scrape
       if: always()
       run: |
-        for report in item-changes scrape-report; do
+        for report in item-changes shop-changes scrape-report; do
           file="$GAME_DATA_DIR/tmp/$report.md"
           if [ -f "$file" ]; then
             cat "$file" >> "$GITHUB_STEP_SUMMARY"
@@ -100,12 +139,16 @@ jobs:
     - name: Check for changes
       id: changes
       run: |
-        if [ -n "$(git -C game-data status --porcelain -- items)" ]; then
+        if [ -n "$(git -C game-data status --porcelain -- items shops)" ]; then
           echo "changed=true" >> "$GITHUB_OUTPUT"
         fi
         if [ -f game-data/tmp/dump/data/changeset.json ]; then
           echo "leftover=true" >> "$GITHUB_OUTPUT"
           echo "::warning::Some of what the scrape found was left for a person to review"
+        fi
+        if [ -f game-data/tmp/shops-to-review.md ]; then
+          echo "shops-leftover=true" >> "$GITHUB_OUTPUT"
+          echo "::warning::Some changes to shops were left for a person"
         fi
 
     - name: Upload what's left to review
@@ -119,19 +162,21 @@ jobs:
 
     # A pull request opened with a workflow's own token doesn't start other workflows, so this
     # does what "Check the data" would have
-    - name: Test the app with the new items
+    - name: Test the app with the new data
       if: steps.changes.outputs.changed == 'true'
       working-directory: planner
       run: sbt ui/test
 
-    # All of the items, not only what changed, so that the next job can replace its own with them
-    # and leave git to find the changes
-    - name: Upload the items
+    # All of the data, not only what changed, so that the next job can replace its own with it and
+    # leave git to find the changes
+    - name: Upload the data
       if: steps.changes.outputs.changed == 'true'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
-        name: items
-        path: game-data/items
+        name: data
+        path: |
+          game-data/items
+          game-data/shops
         include-hidden-files: true
         if-no-files-found: error
         retention-days: 1
@@ -143,6 +188,7 @@ jobs:
         name: reports
         path: |
           game-data/tmp/item-changes.md
+          game-data/tmp/shop-changes.md
           game-data/tmp/scrape-report.md
         if-no-files-found: error
         retention-days: 1
@@ -154,12 +200,20 @@ jobs:
       id: complete
       if: steps.changes.outputs.changed != 'true'
       env:
-        LEFTOVER: ${{ steps.changes.outputs.leftover }}
+        LEFTOVER: ${{ steps.changes.outputs.leftover || steps.changes.outputs.shops-leftover }}
+        SHOPS: ${{ steps.scrape-shops.outcome }}
       run: |
+        problem=""
         missing="$(jq '(.failedRequests | length) + (.withheld | length)' \
           game-data/tmp/dump/data/changeset.applied.json)"
         if [ "$missing" -gt 0 ]; then
-          message="Nothing was updated, but $missing requests or items couldn't be read"
+          problem="$missing requests or items couldn't be read"
+        fi
+        if [ "$SHOPS" = failure ]; then
+          problem="${problem:+$problem, and }the shops couldn't be updated"
+        fi
+        if [ -n "$problem" ]; then
+          message="Nothing was updated, and the scrape is incomplete: $problem"
           if [ "$LEFTOVER" = true ]; then
             echo "incomplete=true" >> "$GITHUB_OUTPUT"
             echo "::warning::$message"
@@ -207,8 +261,8 @@ jobs:
 
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
-        name: items
-        path: ${{ runner.temp }}/items
+        name: data
+        path: ${{ runner.temp }}/data
 
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
@@ -216,22 +270,23 @@ jobs:
         path: ${{ runner.temp }}/reports
 
     # The icons are published under the site's domain, so nothing else is let through
-    - name: Check the items
-      working-directory: ${{ runner.temp }}/items
+    - name: Check the files
+      working-directory: ${{ runner.temp }}/data
       run: |
         unexpected="$(find . -mindepth 1 -regextype posix-extended ! -type d \
-          ! \( -type f -path ./items.json \) \
-          ! \( -type f -regex '\./icons/[0-9]+/[0-9]+\.png' \))"
+          ! \( -type f -path ./items/items.json \) \
+          ! \( -type f -regex '\./items/icons/[0-9]+/[0-9]+\.png' \) \
+          ! \( -type f -regex '\./shops/(shops|findings|overrides)\.json' \))"
         if [ -n "$unexpected" ]; then
-          echo "::error::The scrape has files that aren't the items or their icons"
+          echo "::error::The scrape has files that aren't the items, their icons, or the shops"
           echo "$unexpected"
           exit 1
         fi
 
-    - name: Replace the items
+    - name: Replace the data
       run: |
-        rm -rf items
-        mv "$RUNNER_TEMP/items" items
+        rm -rf items shops
+        mv "$RUNNER_TEMP/data/items" "$RUNNER_TEMP/data/shops" .
 
     # Cut short of the longest description that GitHub allows, which is 65,536 characters. The
     # run's summary has all of it. iconv drops a character that the cut splits, but still reports an
@@ -240,16 +295,20 @@ jobs:
       id: description
       env:
         LEFTOVER: ${{ needs.scrape.outputs.leftover }}
+        SHOPS_LEFTOVER: ${{ needs.scrape.outputs.shops-leftover }}
         RUN: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
       run: |
         description="$RUNNER_TEMP/description.md"
         {
           printf 'Scraped by workflow [#%s](%s), and tested with the app. Merging this publishes the site.\n\n' "$GITHUB_RUN_NUMBER" "$RUN"
           if [ -n "$LEFTOVER" ]; then
-            printf '**Some changes need a person, and aren'"'"'t in this pull request.** After merging it, pull `main`, unzip [what'"'"'s left](%s) into `tmp/dump` in your checkout, and open the review tool.\n\n' "$LEFTOVER"
+            printf '**Some changes to items need a person, and aren'"'"'t in this pull request.** After merging it, pull `main`, unzip [what'"'"'s left](%s) into `tmp/dump` in your checkout, and open the review tool.\n\n' "$LEFTOVER"
+          fi
+          if [ -n "$SHOPS_LEFTOVER" ]; then
+            printf '**Some changes to shops need a person, and aren'"'"'t in this pull request.** They'"'"'re at the top of the shop changes below, which say how to settle them.\n\n'
           fi
           printf -- '---\n\n'
-          { cat "$RUNNER_TEMP/reports/item-changes.md"; echo; cat "$RUNNER_TEMP/reports/scrape-report.md"; } | head -c 60000 | iconv -c -f UTF-8 -t UTF-8 || true
+          { cat "$RUNNER_TEMP/reports/item-changes.md"; echo; cat "$RUNNER_TEMP/reports/shop-changes.md"; echo; cat "$RUNNER_TEMP/reports/scrape-report.md"; } | head -c 60000 | iconv -c -f UTF-8 -t UTF-8 || true
         } > "$description"
         delimiter="$(openssl rand -hex 8)"
         { echo "text<<$delimiter"; cat "$description"; echo; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
@@ -258,16 +317,18 @@ jobs:
       id: pull-request
       uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
       with:
-        commit-message: Update the items
+        commit-message: Update the game data
+        # Only an admin can create a branch by another name: the repository's rules let this one through
         branch: update-items
         delete-branch: true
-        title: Update the items
+        title: Update the game data
         body: ${{ steps.description.outputs.text }}
 
   # What's left to review is in the pull request's description, if there is one. If not, nobody
   # would hear of it, so this opens an issue and assigns it, which GitHub sends a notification for.
   # There's only ever one: later runs comment on it, or close it once there's a pull request or
-  # nothing left. If the scrape or the pull request failed, it stays as it was.
+  # nothing left. If the scrape or the pull request failed, it stays as it was. It isn't closed if the
+  # shops failed either, as it may be about them.
   issue:
     needs: [scrape, propose]
     if: >-
@@ -283,9 +344,11 @@ jobs:
         GH_TOKEN: ${{ github.token }}
         GH_REPO: ${{ github.repository }}
         ASSIGNEE: DanielMoss
-        TITLE: Some item changes need a person
+        TITLE: Some game data changes need a person
         CHANGED: ${{ needs.scrape.outputs.changed }}
         LEFTOVER: ${{ needs.scrape.outputs.leftover }}
+        SHOPS_LEFTOVER: ${{ needs.scrape.outputs.shops-leftover }}
+        SHOPS_FAILED: ${{ needs.scrape.outputs.shops-failed }}
         PULL_REQUEST: ${{ needs.propose.outputs.url }}
         RUN: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
       run: |
@@ -294,20 +357,26 @@ jobs:
           -f state=open -f 'creator=github-actions[bot]' -f per_page=100 \
           --jq 'map(select(.pull_request == null and .title == env.TITLE)) | .[0].number // empty')"
 
-        if [ "$CHANGED" = true ] || [ -z "$LEFTOVER" ]; then
-          if [ -z "$issue" ]; then
+        if [ "$CHANGED" = true ] || [ -z "$LEFTOVER$SHOPS_LEFTOVER" ]; then
+          if [ -z "$issue" ] || [ "$SHOPS_FAILED" = true ]; then
             exit 0
           fi
-          if [ -z "$LEFTOVER" ]; then
+          if [ -z "$LEFTOVER$SHOPS_LEFTOVER" ]; then
             reason="$(printf 'The scrape in workflow [#%s](%s) left nothing that needs a person.' "$GITHUB_RUN_NUMBER" "$RUN")"
           else
-            reason="$(printf 'What still needs a person is now in the description of [the pull request](%s) from workflow [#%s](%s), with the latest files.' "${PULL_REQUEST:-$RUN}" "$GITHUB_RUN_NUMBER" "$RUN")"
+            reason="$(printf 'What still needs a person is now in the description of [the pull request](%s) from workflow [#%s](%s).' "${PULL_REQUEST:-$RUN}" "$GITHUB_RUN_NUMBER" "$RUN")"
           fi
           gh issue close "$issue" --comment "$reason"
           exit 0
         fi
 
-        body="$(printf 'The scrape in workflow [#%s](%s) found only changes that need a person, so there'"'"'s no pull request. That page lists them.\n\nTo settle them, pull `main`, unzip [what'"'"'s left](%s) into `tmp/dump` in your checkout, and open the review tool, as [the README](https://github.com/%s#changing-the-data) describes. If there are later comments here, use the files from the last one. Once the result is merged and nothing else is left, the next scrape closes this issue.' "$GITHUB_RUN_NUMBER" "$RUN" "$LEFTOVER" "$GH_REPO")"
+        body="$(printf 'The scrape in workflow [#%s](%s) found only changes that need a person, so there'"'"'s no pull request. That page lists them. Once the result is merged and nothing else is left, the next scrape closes this issue.' "$GITHUB_RUN_NUMBER" "$RUN")"
+        if [ -n "$LEFTOVER" ]; then
+          body="$body$(printf '\n\nTo settle the items, pull `main`, unzip [what'"'"'s left](%s) into `tmp/dump` in your checkout, and open the review tool, as [the README](https://github.com/%s#changing-the-data) describes. If there are later comments here, use the files from the last one.' "$LEFTOVER" "$GH_REPO")"
+        fi
+        if [ -n "$SHOPS_LEFTOVER" ]; then
+          body="$body$(printf '\n\nTo settle the shops, edit `shops/shops.json` as the list says.')"
+        fi
 
         if [ -n "$issue" ]; then
           gh issue comment "$issue" --body "$body"
