@@ -19,8 +19,11 @@ permissions: {}
 
 jobs:
   publish:
-    # The secrets are for main's data only
+    # The App's key is in the publish environment, which only main can use
     if: github.ref == 'refs/heads/main'
+    environment:
+      name: publish
+      deployment: false
     # https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2604-Readme.md
     runs-on: ubuntu-26.04
     timeout-minutes: 5
