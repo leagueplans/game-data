@@ -35,6 +35,7 @@ jobs:
     outputs:
       changed: ${{ steps.changes.outputs.changed }}
       leftover: ${{ steps.leftover.outputs.artifact-url }}
+      incomplete: ${{ steps.complete.outputs.incomplete }}
     env:
       GAME_DATA_DIR: ${{ github.workspace }}/game-data
     steps:
@@ -145,6 +146,49 @@ jobs:
           game-data/tmp/scrape-report.md
         if-no-files-found: error
         retention-days: 1
+
+    # Otherwise this would only be in the summary of a run that passed. Pages that hold no item we have
+    # don't count, as some can never be read. If something was left for a person, the run has to pass for
+    # its issue to be opened.
+    - name: Check that a scrape with no changes is complete
+      id: complete
+      if: steps.changes.outputs.changed != 'true'
+      env:
+        LEFTOVER: ${{ steps.changes.outputs.leftover }}
+      run: |
+        missing="$(jq '(.failedRequests | length) + (.withheld | length)' \
+          game-data/tmp/dump/data/changeset.applied.json)"
+        if [ "$missing" -gt 0 ]; then
+          message="Nothing was updated, but $missing requests or items couldn't be read"
+          if [ "$LEFTOVER" = true ]; then
+            echo "incomplete=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::$message"
+          else
+            echo "::error::$message"
+            exit 1
+          fi
+        fi
+
+  # Otherwise an earlier run's pull request would still look ready to merge
+  close:
+    needs: scrape
+    if: needs.scrape.outputs.changed != 'true' && needs.scrape.outputs.incomplete != 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+    - name: Close an out-of-date pull request
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+      run: |
+        pr="$(gh pr list --head update-items --state open --json number,isCrossRepository \
+          --jq 'map(select(.isCrossRepository | not)) | .[0].number // empty')"
+        if [ -n "$pr" ]; then
+          gh pr close "$pr" --delete-branch --comment "The latest scrape found nothing to update without a person, so this is out of date."
+        fi
 
   propose:
     needs: scrape
