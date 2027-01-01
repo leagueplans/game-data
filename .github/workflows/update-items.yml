@@ -83,7 +83,7 @@ jobs:
     # Fails if the scrape didn't finish, as it writes what it found last
     - name: Apply what changed
       working-directory: planner
-      run: sbt "scrapeapplierJVM/run $GAME_DATA_DIR"
+      run: sbt "scrapeapplierJVM/runMain com.leagueplans.scrapeapplier.items.Main $GAME_DATA_DIR"
 
     - name: Summarise the scrape
       if: always()
