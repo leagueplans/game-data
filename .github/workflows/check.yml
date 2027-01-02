@@ -1,7 +1,7 @@
 name: Check the data
 
-# Tests the app with a pull request's data. The app's build refuses items that would break saved
-# plans or show a broken icon, and its tests use the items by ID.
+# Tests the app with a pull request's data. The app's build refuses items and shops that would break
+# saved plans, and items with a broken icon. Its tests use the items by ID.
 #
 # The tests run third-party code (npm packages, and the build's plugins and libraries), so they get
 # only read access, and neither checkout saves its token.
@@ -9,6 +9,7 @@ on:
   pull_request:
     paths:
       - 'items/**'
+      - 'shops/**'
       - '.github/workflows/check.yml'
 
 permissions:
