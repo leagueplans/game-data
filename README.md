@@ -18,7 +18,7 @@ The Old School RuneScape data behind [leagueplans](https://www.leagueplans.com),
 `shops.json` has the same three parts:
 
 - **`nextID`**: the ID that the next new shop will get. It only ever goes up.
-- **`shops`**: each entry is one stock table on a shop's wiki page, with an ID, where the shop is, and what it sells. A page with several tables is several shops, told apart by a label. Items are given by their IDs in `items.json`, and markups and rises in hundredths of a percent of the item's value.
+- **`shops`**: each entry is one stock table on a shop's wiki page, with an ID, where the shop is, and what it sells. A page with several tables is several shops, told apart by a label. Items are given by their IDs in `items.json`, and markups and rises in tenths of a percent of the item's value, so a markup of 1,000 is 100%.
 - **`retired`**: the IDs of shops that have gone, each with the ID of the one that replaced it, or `null` if none did.
 
 ## IDs
