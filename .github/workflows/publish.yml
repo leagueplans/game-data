@@ -14,6 +14,7 @@ on:
     paths:
       - 'items/**'
       - 'shops/**'
+      - 'places/**'
   workflow_dispatch:
 
 permissions: {}

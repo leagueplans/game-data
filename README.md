@@ -1,6 +1,6 @@
 # Game data for leagueplans
 
-The Old School RuneScape data behind [leagueplans](https://www.leagueplans.com), kept apart from [the app](https://github.com/leagueplans/leagueplans.github.io) so that it can be updated on its own. The app is built from the latest commit on `main` here. So far, it holds the game's items and shops.
+The Old School RuneScape data behind [leagueplans](https://www.leagueplans.com), kept apart from [the app](https://github.com/leagueplans/leagueplans.github.io) so that it can be updated on its own. The app is built from the latest commit on `main` here. So far, it holds the game's items and shops, and the places on the wiki's maps.
 
 ## Files
 
@@ -9,6 +9,7 @@ The Old School RuneScape data behind [leagueplans](https://www.leagueplans.com),
 - `shops/shops.json`: the shops, with a line for each.
 - `shops/overrides.json`: corrections to what the wiki says about shops, written by hand. The app doesn't use it, but the scraper does.
 - `shops/findings.json`: what the last scrape of the shops said that a person should look at, such as things for sale that aren't one of our items. The app doesn't use it.
+- `places/places.json`: places from the wiki's location, activity, and shop pages, with a line for each. The app's map search uses them to fill the gaps in the game's own place names, which are in [map-tiles](https://github.com/leagueplans/map-tiles).
 
 `items.json` has three parts:
 
@@ -29,13 +30,15 @@ The Old School RuneScape data behind [leagueplans](https://www.leagueplans.com),
   - **`kinds`**: the kinds of shop that it's listed under. An empty list is for none.
   - **`items`**: what's really sold in place of something that the wiki lists, at the same price and with the same stock. An empty list leaves it out. This is always for the whole page, so it can't be used with `table`.
 
+Each entry in `places.json` is a name, a point in the game's coordinates, and `kind`, which is how large the map writes the name: `Local`, `Town`, or `Kingdom`. Several entries can share a name. Places have no IDs, as saved plans don't refer to them.
+
 ## IDs
 
-The IDs are our own, rather than the game's or the wiki's, which both change from time to time. Players' plans are saved in their browsers and refer to items and shops by these IDs, so an ID must never pass to a different one, even once its own has left the game.
+Items' and shops' IDs are our own, rather than the game's or the wiki's, which both change from time to time. Players' plans are saved in their browsers and refer to items and shops by these IDs, so an ID must never pass to a different one, even once its own has left the game.
 
 ## Changing the data
 
-Every Friday, [a workflow](.github/workflows/update-game-data.yml) scrapes the items and shops from the wiki and opens a pull request with what changed. Merging it publishes the site with the new data. The tools it uses are in the app's repository, and check that no ID changes meaning.
+Every Friday, [a workflow](.github/workflows/update-game-data.yml) scrapes the items, shops, and places from the wiki and opens a pull request with what changed. Merging it publishes the site with the new data. The tools it uses are in the app's repository, and check that no ID changes meaning.
 
 The workflow leaves anything that takes a person to decide, such as what became of an item that's left the wiki, and attaches it to its run as `items-to-review`. If there's nothing else to update, it opens an issue instead of a pull request. To settle what's left, unzip `items-to-review` into `tmp/dump` here, run `npm run scrapereviewer` in the app's repository, with `sbt ~scrapereviewer/fastLinkJS` alongside it, and pick this checkout. If it's a shop that needs a person, the report says what to change in `shops.json`, and there's nothing to unzip. To scrape the items yourself, see [the app's README](https://github.com/leagueplans/leagueplans.github.io/blob/main/ui/README.md#item-data).
 
