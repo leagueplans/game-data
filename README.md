@@ -7,6 +7,7 @@ The Old School RuneScape data behind [leagueplans](https://www.leagueplans.com),
 - `items/items.json`: the items, with a line for each, so that an update can be read as a diff.
 - `items/icons/<item ID>/`: an item's icons. Most items have one. Those drawn differently in larger stacks, such as coins, have one for each, named by the smallest quantity that it's for.
 - `shops/shops.json`: the shops, with a line for each.
+- `shops/overrides.json`: corrections to what the wiki says about shops, written by hand. The app doesn't use it, but the scraper does.
 - `shops/findings.json`: what the last scrape of the shops said that a person should look at, such as things for sale that aren't one of our items. The app doesn't use it.
 
 `items.json` has three parts:
@@ -21,6 +22,13 @@ The Old School RuneScape data behind [leagueplans](https://www.leagueplans.com),
 - **`shops`**: each entry is one stock table on a shop's wiki page, with an ID, where the shop is, and what it sells. A page with several tables is several shops, told apart by a label. Items are given by their IDs in `items.json`, and markups and rises in tenths of a percent of the item's value, so a markup of 1,000 is 100%.
 - **`retired`**: the IDs of shops that have gone, each with the ID of the one that replaced it, or `null` if none did.
 
+`overrides.json` has two parts. Whatever it says replaces what was scraped, and each entry says why it's needed, in `why`:
+
+- **`regions`**: the region that a place is in, for every shop there. `place` is the whole of the place's name on the wiki.
+- **`shops`**: each entry is for the shop's wiki page that `page` names, or for one of its stock tables, if `table` gives that table's label. It can have either or both of:
+  - **`kinds`**: the kinds of shop that it's listed under. An empty list is for none.
+  - **`items`**: what's really sold in place of something that the wiki lists, at the same price and with the same stock. An empty list leaves it out. This is always for the whole page, so it can't be used with `table`.
+
 ## IDs
 
 The IDs are our own, rather than the game's or the wiki's, which both change from time to time. Players' plans are saved in their browsers and refer to items and shops by these IDs, so an ID must never pass to a different one, even once its own has left the game.
@@ -31,7 +39,7 @@ Every Friday, [a workflow](.github/workflows/update-items.yml) scrapes the items
 
 The workflow leaves anything that takes a person to decide, such as what became of an item that's left the wiki, and attaches it to its run as `items-to-review`. If there's nothing else to update, it opens an issue instead of a pull request. To settle what's left, unzip `items-to-review` into `tmp/dump` here, run `npm run scrapereviewer` in the app's repository, with `sbt ~scrapereviewer/fastLinkJS` alongside it, and pick this checkout. To scrape the items yourself, see [the app's README](https://github.com/leagueplans/leagueplans.github.io/blob/main/ui/README.md#item-data).
 
-Avoid editing the files by hand, unless a report says to: if something's wrong, correct it on the wiki, and the next update will pick it up.
+Avoid editing the files by hand, unless a report says to: if something's wrong, correct it on the wiki, and the next update will pick it up. If the wiki is right, but what it says doesn't suit the app, add an entry to `shops/overrides.json`, which also takes effect at the next update. `findings.json` lists what each entry replaced, and any that no longer change anything, which can be removed.
 
 ## Attribution
 
