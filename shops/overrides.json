@@ -65,7 +65,7 @@
     { "page": "Port Roberts Fish Stall", "kinds": ["Food and cooking", "Fishing"], "why": "It mostly sells raw fish" },
     { "page": "Raqueel", "kinds": ["Pubs"], "why": "Neither its icon nor its stock says what it sells" },
     { "page": "Rok's Chocs Box.", "kinds": ["Food and cooking"], "why": "Neither its icon nor its stock says what it sells" },
-    { "page": "Seb's Shipyard Supplies", "kinds": ["Building"], "why": "Neither its icon nor its stock says what it sells" },
+    { "page": "Seb's Shipyard Supplies", "kinds": ["Construction"], "why": "Neither its icon nor its stock says what it sells" },
     { "page": "Shantay Pass Shop", "kinds": ["General stores"], "why": "Neither its icon nor its stock says what it sells" },
     { "page": "Sigmund the Merchant (shop)", "kinds": ["General stores"], "why": "Neither its icon nor its stock says what it sells" },
     { "page": "Silk trader", "kinds": ["Clothes, silk, and fur"], "why": "Neither its icon nor its stock says what it sells" },
