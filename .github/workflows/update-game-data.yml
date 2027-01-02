@@ -1,8 +1,8 @@
 name: Update the game data
 
-# Scrapes the items and shops from the OSRS wiki, with the tools in the League Plans repository, and
-# opens a pull request with whatever changed and a report of it. Merging the pull request publishes
-# the site with the new data. A run that changes nothing opens no pull request.
+# Scrapes the items, shops, and places from the OSRS wiki, with the tools in the League Plans
+# repository, and opens a pull request with whatever changed and a report of it. Merging the pull
+# request publishes the site with the new data. A run that changes nothing opens no pull request.
 #
 # The tools apply only what they can be sure of. Anything that takes a person, such as an item that
 # has left the wiki, is left as it was, listed in the report, and attached for the review tool. A
@@ -10,7 +10,8 @@ name: Update the game data
 # once it's out of date.
 #
 # Shops refer to items, so they're scraped once the items are applied, into the same pull request.
-# If that fails, the items go ahead without them, and the report says so.
+# If that fails, the items go ahead without them, and the report says so. The same goes for the
+# places, which nothing else refers to.
 #
 # The scrape runs third-party code (the build's plugins and libraries, and npm packages) on pages
 # from the wiki, so it gets no write access: it hands the data to a second job, which checks it
@@ -55,8 +56,8 @@ jobs:
         path: planner
         persist-credentials: false
 
-    # Says how the game's maps are put together, which the shops' points on the map need. Only that
-    # file is fetched, and not the map's images. Without it the shops fail, and the items go ahead.
+    # Says how the game's maps are put together, which the points of shops and places need. Only that
+    # file is fetched, and not the map's images. Without it both fail, and the items go ahead.
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       continue-on-error: true
       with:
@@ -124,10 +125,32 @@ jobs:
         printf '## The shops couldn'"'"'t be updated\n\nThey were left as they were. The run says why.\n\n%s\n' "$report" > tmp/shop-changes.md
         echo "::warning::The shops couldn't be updated, so only the items were"
 
+    # Has a folder of its own for the same reason. Fails if any request to the wiki did.
+    - name: Scrape the places
+      id: scrape-places
+      continue-on-error: true
+      working-directory: planner
+      run: |
+        sbt "scraper/run scraper=wiki-places target-directory=$RUNNER_TEMP/places game-maps=$GITHUB_WORKSPACE/map-tiles/docs/maps.json"
+        mkdir -p "$GAME_DATA_DIR/tmp/dump/data"
+        mv "$RUNNER_TEMP/places/dump/data/wikiPlaces.json" "$GAME_DATA_DIR/tmp/dump/data/wikiPlaces.json"
+        sbt "scrapeapplierJVM/runMain com.leagueplans.scrapeapplier.places.Main $GAME_DATA_DIR"
+
+    # The report of a failed update can say why, so it's kept
+    - name: Leave the places as they were
+      if: steps.scrape-places.outcome == 'failure'
+      working-directory: game-data
+      run: |
+        git checkout -- places
+        touch tmp/place-changes.md
+        report="$(cat tmp/place-changes.md)"
+        printf '## The places couldn'"'"'t be updated\n\nThey were left as they were. The run says why.\n\n%s\n' "$report" > tmp/place-changes.md
+        echo "::warning::The places couldn't be updated"
+
     - name: Summarise the scrape
       if: always()
       run: |
-        for report in item-changes shop-changes scrape-report; do
+        for report in item-changes shop-changes place-changes scrape-report; do
           file="$GAME_DATA_DIR/tmp/$report.md"
           if [ -f "$file" ]; then
             cat "$file" >> "$GITHUB_STEP_SUMMARY"
@@ -139,7 +162,7 @@ jobs:
     - name: Check for changes
       id: changes
       run: |
-        if [ -n "$(git -C game-data status --porcelain -- items shops)" ]; then
+        if [ -n "$(git -C game-data status --porcelain -- items shops places)" ]; then
           echo "changed=true" >> "$GITHUB_OUTPUT"
         fi
         if [ -f game-data/tmp/dump/data/changeset.json ]; then
@@ -177,6 +200,7 @@ jobs:
         path: |
           game-data/items
           game-data/shops
+          game-data/places
         include-hidden-files: true
         if-no-files-found: error
         retention-days: 1
@@ -189,6 +213,7 @@ jobs:
         path: |
           game-data/tmp/item-changes.md
           game-data/tmp/shop-changes.md
+          game-data/tmp/place-changes.md
           game-data/tmp/scrape-report.md
         if-no-files-found: error
         retention-days: 1
@@ -202,6 +227,7 @@ jobs:
       env:
         LEFTOVER: ${{ steps.changes.outputs.leftover || steps.changes.outputs.shops-leftover }}
         SHOPS: ${{ steps.scrape-shops.outcome }}
+        PLACES: ${{ steps.scrape-places.outcome }}
       run: |
         problem=""
         missing="$(jq '(.failedRequests | length) + (.withheld | length)' \
@@ -211,6 +237,9 @@ jobs:
         fi
         if [ "$SHOPS" = failure ]; then
           problem="${problem:+$problem, and }the shops couldn't be updated"
+        fi
+        if [ "$PLACES" = failure ]; then
+          problem="${problem:+$problem, and }the places couldn't be updated"
         fi
         if [ -n "$problem" ]; then
           message="Nothing was updated, and the scrape is incomplete: $problem"
@@ -276,17 +305,18 @@ jobs:
         unexpected="$(find . -mindepth 1 -regextype posix-extended ! -type d \
           ! \( -type f -path ./items/items.json \) \
           ! \( -type f -regex '\./items/icons/[0-9]+/[0-9]+\.png' \) \
-          ! \( -type f -regex '\./shops/(shops|findings|overrides)\.json' \))"
+          ! \( -type f -regex '\./shops/(shops|findings|overrides)\.json' \) \
+          ! \( -type f -path ./places/places.json \))"
         if [ -n "$unexpected" ]; then
-          echo "::error::The scrape has files that aren't the items, their icons, or the shops"
+          echo "::error::The scrape has files that aren't the items, their icons, the shops, or the places"
           echo "$unexpected"
           exit 1
         fi
 
     - name: Replace the data
       run: |
-        rm -rf items shops
-        mv "$RUNNER_TEMP/data/items" "$RUNNER_TEMP/data/shops" .
+        rm -rf items shops places
+        mv "$RUNNER_TEMP/data/items" "$RUNNER_TEMP/data/shops" "$RUNNER_TEMP/data/places" .
 
     # Cut short of the longest description that GitHub allows, which is 65,536 characters. The
     # run's summary has all of it. iconv drops a character that the cut splits, but still reports an
@@ -308,7 +338,7 @@ jobs:
             printf '**Some changes to shops need a person, and aren'"'"'t in this pull request.** They'"'"'re at the top of the shop changes below, which say how to settle them.\n\n'
           fi
           printf -- '---\n\n'
-          { cat "$RUNNER_TEMP/reports/item-changes.md"; echo; cat "$RUNNER_TEMP/reports/shop-changes.md"; echo; cat "$RUNNER_TEMP/reports/scrape-report.md"; } | head -c 60000 | iconv -c -f UTF-8 -t UTF-8 || true
+          { cat "$RUNNER_TEMP/reports/item-changes.md"; echo; cat "$RUNNER_TEMP/reports/shop-changes.md"; echo; cat "$RUNNER_TEMP/reports/place-changes.md"; echo; cat "$RUNNER_TEMP/reports/scrape-report.md"; } | head -c 60000 | iconv -c -f UTF-8 -t UTF-8 || true
         } > "$description"
         delimiter="$(openssl rand -hex 8)"
         { echo "text<<$delimiter"; cat "$description"; echo; echo "$delimiter"; } >> "$GITHUB_OUTPUT"

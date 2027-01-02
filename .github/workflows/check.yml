@@ -10,6 +10,7 @@ on:
     paths:
       - 'items/**'
       - 'shops/**'
+      - 'places/**'
       - '.github/workflows/check.yml'
 
 permissions:
